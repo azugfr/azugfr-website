@@ -2,11 +2,13 @@
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import SponsorMark from "@/components/sponsors/SponsorMark.astro";
 import HeroCloud from "@/components/site/HeroCloud.astro";
+import Snowflake from "@/components/site/Snowflake.astro";
 import { site } from "@/data/site";
 import type { Locale } from "@/lib/i18n";
 import { getUiDictionary, getLocalizedRoute } from "@/lib/i18n";
 import { formatEventDate, formatEventDateParts, toIsoWithOffset } from "@/lib/dates";
 import { deriveEventStatus } from "@/lib/content/eventStatus";
+import { getSeasonalGreeting } from "@/lib/content/season";
 import {
   getFeaturedEvent,
   getLatestPastEvent,
@@ -26,7 +28,15 @@ const dict = getUiDictionary(locale);
 const featuredEvent = await getFeaturedEvent(locale);
 const latestPastEvent = featuredEvent ? null : await getLatestPastEvent(locale);
 const latestTalks = await getLatestTalks(locale, 6);
-const latestNews = await getLatestNews(locale, 3);
+// Top block without a planned evening: a seasonal greeting, otherwise the latest news item
+const season = featuredEvent ? null : getSeasonalGreeting();
+const greeting = season && {
+  title: season.kind === "holidays" ? dict.home.holidaysTitle : dict.home.newYearTitle(season.year),
+  thanks: season.kind === "holidays" ? dict.home.holidaysThanks(season.year) : dict.home.newYearThanks(season.year - 1),
+};
+const news = await getLatestNews(locale, 4);
+const leadNews = featuredEvent || greeting ? undefined : news[0];
+const latestNews = news.filter((item) => item !== leadNews).slice(0, 3);
 const featuredSponsors = await getFeaturedSponsors(locale);
 const annualSponsor = featuredSponsors.find((s) => s.tier === "annual");
 const honorSponsor = featuredSponsors.find((s) => s.tier === "honor");
@@ -71,7 +81,7 @@ const jsonLd = {
 ---
 <BaseLayout locale={locale} title={site.name + " — " + site.description[locale]} activeRoute="home" canonicalUrl={`${site.url}/${locale}/`} {jsonLd}>
 
-  <!-- Hero: wordmark, tagline and the latest talk titles as a timetable -->
+  <!-- Hero: wordmark, tagline and what happens next -->
   <section class="on-ciel relative overflow-hidden bg-aube text-encre">
     <HeroCloud class="pointer-events-none absolute -right-40 -top-10 w-[26rem] opacity-40 md:-right-48 md:-top-12 md:w-[34rem] md:opacity-50 lg:-right-40 lg:-top-16 lg:w-[46rem] lg:opacity-100" />
     <div class="relative max-w-6xl mx-auto px-4 md:px-8 pt-12 md:pt-20 pb-12 md:pb-16">
@@ -90,45 +100,11 @@ const jsonLd = {
         <a href={site.network.url} target="_blank" rel="noopener noreferrer" class="link">{site.network.name}</a>{dict.network.after}
       </p>
 
-      {latestTalks.length > 0 && (
-        <>
-          <h2 class="sr-only">{dict.home.latestTalks}</h2>
-          <ul class="mt-12 md:mt-16 border-t border-encre/15">
-            {latestTalks.map(({ talk, event, speakers }) => {
-              const when = formatEventDateParts(event.startDate, locale, event.timezone);
-              return (
-                <li class="relative border-b border-encre/15 py-4 md:py-5 px-2 lg:grid lg:grid-cols-[1fr_14rem] lg:gap-x-8 lg:items-baseline hover:bg-ciel-soft transition-colors">
-                  <a
-                    href={getLocalizedRoute(locale, "events", event.slug)}
-                    class="t-talk block text-encre after:absolute after:inset-0 hover:underline underline-offset-4"
-                  >
-                    {talk.title}
-                  </a>
-                  <div class="mt-2 lg:mt-0 flex justify-between gap-4 lg:flex-col lg:gap-0 lg:text-right">
-                    <p>{speakers.map((sp) => sp.name).join(", ")}</p>
-                    <p class="t-num shrink-0">
-                      <time datetime={toIsoWithOffset(event.startDate, event.timezone)}>
-                        {`${when.day} ${when.month} ${when.year}`}
-                      </time>
-                    </p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <p class="mt-6">
-            <a href={`${getLocalizedRoute(locale, "events")}#past`} class="link">{dict.home.allEvents}</a>
-          </p>
-        </>
-      )}
-    </div>
-  </section>
-
-  <!-- Next event -->
-  <section data-testid="next-event" class="py-12 md:py-16">
-    <div class="max-w-6xl mx-auto px-4 md:px-8">
-      <h2 class="t-h2 mb-8">{dict.home.nextEvent}</h2>
+      <!-- Next evening; without a date: seasonal greeting or latest news, beside the last evening -->
+      <div data-testid="next-event" class="mt-12 md:mt-16 border-t border-encre/15 pt-10 md:pt-12">
       {featuredEvent && featuredStatus && featuredParts ? (
+        <>
+        <h2 class="t-h2 mb-8">{dict.home.nextEvent}</h2>
         <div class="grid gap-6 md:grid-cols-[9rem_1fr] md:gap-10">
           <time datetime={toIsoWithOffset(featuredEvent.startDate, featuredEvent.timezone)} class="t-num block">
             <span class="t-day-xl block text-rouge">{featuredParts.day}</span>
@@ -169,21 +145,38 @@ const jsonLd = {
             )}
           </div>
         </div>
+        </>
       ) : (
         <div data-testid="next-event-empty" class="grid gap-10 md:grid-cols-[1fr_22rem] md:items-start">
-          <div>
-            <p class="text-lead measure">{dict.home.comingSoonBody}</p>
-            <div class="mt-6 flex flex-wrap gap-3">
-              <a href={site.social.meetup} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
-                {dict.home.followMeetup}
-              </a>
-              <a href={`mailto:${site.contactEmail}`} class="btn btn-secondary">
-                {dict.home.proposeTalk}
-              </a>
+          {greeting ? (
+            <div data-testid="season-greeting" class="flex gap-4 md:gap-6">
+              <Snowflake class="w-10 md:w-14 shrink-0 self-start text-azur" />
+              <div>
+                <h2 class="t-h2">{greeting.title}</h2>
+                <p class="mt-4 text-lead max-w-[32rem]">{greeting.thanks} {dict.home.nextInPreparation}</p>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              <h2 class="t-h2">{dict.home.nextEvent}</h2>
+              <p class="mt-4 text-lead measure">{dict.home.comingSoonBody}</p>
+              {leadNews && (
+                <div data-testid="lead-news" class="relative mt-8 border-t border-encre/15 pt-4">
+                  <time class="t-meta t-num text-gris block" datetime={leadNews.publishedAt}>
+                    {formatEventDate(leadNews.publishedAt, locale, "date")}
+                  </time>
+                  <h3 class="t-h3 mt-1">
+                    <a href={getLocalizedRoute(locale, "news", leadNews.slug)} class="text-encre after:absolute after:inset-0 hover:underline underline-offset-4">
+                      {leadNews.title}
+                    </a>
+                  </h3>
+                  <p class="mt-2 measure">{leadNews.summary}</p>
+                </div>
+              )}
+            </div>
+          )}
           {latestPastEvent && latestParts && (
-            <div data-testid="latest-event" class="relative bg-brume rounded-panel p-6 hover:bg-ciel-soft transition-colors">
+            <div data-testid="latest-event" class="relative bg-papier border border-encre/15 rounded-panel p-6 hover:bg-ciel-soft transition-colors">
               <h3 class="t-meta text-gris">{dict.home.lastEvent}</h3>
               <div class="mt-4 grid grid-cols-[auto_1fr] gap-x-5 items-start">
                 <time datetime={toIsoWithOffset(latestPastEvent.startDate, latestPastEvent.timezone)} class="t-num block">
@@ -205,8 +198,46 @@ const jsonLd = {
           )}
         </div>
       )}
+      </div>
     </div>
   </section>
+
+  <!-- Latest talks as a timetable -->
+  {latestTalks.length > 0 && (
+    <section data-testid="latest-talks" class="py-12 md:py-16" aria-labelledby="home-talks-h">
+      <div class="max-w-6xl mx-auto px-4 md:px-8">
+        <div class="flex items-baseline justify-between mb-6 gap-4 flex-wrap">
+          <h2 id="home-talks-h" class="t-h2">{dict.home.latestTalks}</h2>
+          <a href={`${getLocalizedRoute(locale, "events")}#past`} class="link">{dict.home.allEvents}</a>
+        </div>
+        <ul class="border-t border-trait">
+          {latestTalks.map(({ talk, event, speakers }) => {
+            const when = formatEventDateParts(event.startDate, locale, event.timezone);
+            return (
+              <li class="relative border-b border-trait py-4 md:py-5 px-2 lg:grid lg:grid-cols-[1fr_14rem] lg:gap-x-8 lg:items-baseline hover:bg-ciel-soft transition-colors">
+                <h3 class="t-talk">
+                  <a
+                    href={getLocalizedRoute(locale, "events", event.slug)}
+                    class="block text-encre after:absolute after:inset-0 hover:underline underline-offset-4"
+                  >
+                    {talk.title}
+                  </a>
+                </h3>
+                <div class="mt-2 lg:mt-0 flex justify-between gap-4 lg:flex-col lg:gap-0 lg:text-right">
+                  <p>{speakers.map((sp) => sp.name).join(", ")}</p>
+                  <p class="t-num shrink-0">
+                    <time datetime={toIsoWithOffset(event.startDate, event.timezone)}>
+                      {`${when.day} ${when.month} ${when.year}`}
+                    </time>
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  )}
 
   <!-- News: text rows, no cards -->
   <section class="pb-12 md:pb-16" aria-labelledby="home-news-h">

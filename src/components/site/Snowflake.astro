@@ -1,0 +1,12 @@
+---
+/** Small decorative snowflake for the seasonal greeting on the home page. */
+interface Props {
+  class?: string;
+}
+const { class: className } = Astro.props;
+---
+<svg class={className} viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {[0, 60, 120, 180, 240, 300].map((angle) => (
+    <path d="M24 24V4M18 7l6 6 6-6" transform={`rotate(${angle} 24 24)`} />
+  ))}
+</svg>

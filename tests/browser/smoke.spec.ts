@@ -130,10 +130,10 @@ test.describe("upcoming section is honest", () => {
     await expect(slot).not.toContainText("Global Azure France 2026");
 
     // The "latest event" card (labelled Dernier événement / Latest event) is intentionally past,
-    // so only <time> elements outside that card are checked against the upcoming cutoff.
+    // and so is the lead news date; only <time> elements outside both are checked against the upcoming cutoff.
     const datetimes = await slot.locator("time[datetime]").evaluateAll((els) =>
       els
-        .filter((el) => !el.closest('[data-testid="latest-event"]'))
+        .filter((el) => !el.closest('[data-testid="latest-event"], [data-testid="lead-news"]'))
         .map((el) => el.getAttribute("datetime") ?? ""),
     );
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
@@ -143,6 +143,19 @@ test.describe("upcoming section is honest", () => {
     for (const dt of datetimes) expect(Date.parse(dt)).toBeGreaterThanOrEqual(cutoff);
   });
 });
+
+for (const locale of ["fr", "en"] as const) {
+  test(`${locale} home shows what happens next before the latest talks, and the talks before the news`, async ({ page }) => {
+    await page.goto(`/${locale}/`);
+    const topOf = async (selector: string) => (await page.locator(selector).boundingBox())!.y;
+    const next = await topOf('[data-testid="next-event"]');
+    const talks = await topOf('[data-testid="latest-talks"]');
+    const news = await topOf("#home-news-h");
+    expect(next).toBeLessThan(talks);
+    expect(talks).toBeLessThan(news);
+    await expect(page.locator('[data-testid="latest-talks"] li')).toHaveCount(6);
+  });
+}
 
 test.describe("event detail renders talks", () => {
   test("GA 2026 agenda lists five talks, including the AI ROI talk and its speaker link", async ({ page }) => {
